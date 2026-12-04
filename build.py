@@ -4,77 +4,46 @@
 Пост = Issue, комментарий = комментарий к Issue.
 Закрытые Issues исчезают из ленты.
 """
-import json
-import os
-from datetime import datetime, timezone
+import json, os, urllib.request
 
-import markdown
-import requests
+REPO = "volopokop-cmyk/social"
+TOKEN = os.environ.get("GITHUB_TOKEN", "")
 
-TOKEN = os.environ["GITHUB_TOKEN"]
-REPO = os.environ["REPO"]
-API = f"https://api.github.com/repos/{REPO}"
-HEADERS = {
-    "Authorization": f"Bearer {TOKEN}",
-    "Accept": "application/vnd.github+json",
-    "X-GitHub-Api-Version": "2022-11-28",
-}
-
-md = markdown.Markdown(extensions=["fenced_code", "tables", "nl2br"])
-
-
-def render(text: str) -> str:
-    md.reset()
-    return md.convert(text or "")
-
-
-def get_all(url: str) -> list:
-    items, page = [], 1
+def fetch_issues():
+    issues = []
+    page = 1
     while True:
-        r = requests.get(url, headers=HEADERS, params={"per_page": 100, "page": page})
-        r.raise_for_status()
-        batch = r.json()
-        if not batch:
+        url = f"https://api.github.com/repos/{REPO}/issues?state=open&per_page=100&page={page}"
+        req = urllib.request.Request(url)
+        req.add_header("Accept", "application/vnd.github+json")
+        if TOKEN:
+            req.add_header("Authorization", f"Bearer {TOKEN}")
+        with urllib.request.urlopen(req) as r:
+            data = json.load(r)
+        if not data:
             break
-        items.extend(batch)
+        for it in data:
+            if "pull_request" in it:
+                continue
+            issues.append({
+                "id": it["number"],
+                "title": it["title"],
+                "body": it.get("body") or "",
+                "author": it["user"]["login"],
+                "avatar": it["user"]["avatar_url"],
+                "created_at": it["created_at"],
+                "url": it["html_url"],
+            })
+        if len(data) < 100:
+            break
         page += 1
-    return items
-
+    return issues
 
 def main():
-    posts = []
-    for issue in get_all(f"{API}/issues"):
-        if "pull_request" in issue:
-            continue  # это PR, а не пост
-        posts.append({
-            "number": issue["number"],
-            "title": issue["title"],
-            "author": issue["user"]["login"],
-            "avatar": issue["user"]["avatar_url"],
-            "url": issue["html_url"],
-            "created_at": issue["created_at"],
-            "labels": [l["name"] for l in issue["labels"]],
-            "body_html": render(issue["body"]),
-            "comments": [
-                {
-                    "author": c["user"]["login"],
-                    "avatar": c["user"]["avatar_url"],
-                    "created_at": c["created_at"],
-                    "body_html": render(c["body"]),
-                }
-                for c in get_all(issue["comments_url"])
-            ],
-        })
-
-    posts.sort(key=lambda p: p["created_at"], reverse=True)
-    data = {
-        "generated_at": datetime.now(timezone.utc).isoformat(),
-        "posts": posts,
-    }
+    issues = fetch_issues()
     with open("posts.json", "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-    print(f"posts.json собран: {len(posts)} постов")
-
+        json.dump(issues, f, ensure_ascii=False, indent=2)
+    print(f"Wrote {len(issues)} posts")
 
 if __name__ == "__main__":
     main()
