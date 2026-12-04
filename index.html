@@ -10,6 +10,7 @@
   #composer input, #composer textarea { width: 100%; box-sizing: border-box; margin-bottom: 8px; padding: 10px; border: 1px solid #ccc; border-radius: 8px; font: inherit; }
   #composer textarea { min-height: 90px; }
   #post-submit { padding: 10px 18px; background: #1f6feb; color: #fff; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; }
+  #post-submit:disabled { opacity: .6; cursor: default; }
   #composer-status { font-size: 13px; margin-top: 8px; color: #555; }
   .post { background: #fff; padding: 16px; border-radius: 12px; margin-bottom: 12px; }
   .post h2 { margin: 0 0 8px; font-size: 18px; }
@@ -21,7 +22,7 @@
   <h1>Social</h1>
 
   <section id="composer">
-    <input id="post-title" type="text" placeholder="Заголовок">
+    <input id="post-title" type="text" placeholder="Заголовок" maxlength="120">
     <textarea id="post-body" placeholder="Текст поста"></textarea>
     <button id="post-submit" type="button">Опубликовать</button>
     <div id="composer-status"></div>
@@ -66,11 +67,22 @@ async function load() {
   }
 }
 
+// --- Токен: чистим от не-ASCII символов ---
+function sanitizeToken(s) {
+  return String(s || '').replace(/[^\x20-\x7E]/g, '').trim();
+}
+
 function getToken() {
   let t = localStorage.getItem(TOKEN_KEY);
-  if (!t) {
-    t = prompt('Вставь GitHub token (scope: public_repo):');
-    if (t) localStorage.setItem(TOKEN_KEY, t.trim());
+  if (t) {
+    const clean = sanitizeToken(t);
+    if (clean !== t) localStorage.setItem(TOKEN_KEY, clean);
+    return clean;
+  }
+  t = prompt('Вставь GitHub token (scope: public_repo):');
+  if (t) {
+    t = sanitizeToken(t);
+    localStorage.setItem(TOKEN_KEY, t);
   }
   return t;
 }
@@ -79,8 +91,14 @@ btn.addEventListener('click', async function () {
   const title = titleEl.value.trim();
   const body  = bodyEl.value.trim();
   if (!title) { statusEl.textContent = 'Нужен заголовок.'; return; }
+
   const token = getToken();
   if (!token) { statusEl.textContent = 'Без токена нельзя.'; return; }
+  if (!/^(ghp_|github_pat_)[A-Za-z0-9_]+$/.test(token)) {
+    statusEl.textContent = 'Токен неверный: должен начинаться с ghp_ или github_pat_ и содержать только латиницу/цифры/_. Сейчас хранится: ' + token.slice(0, 8) + '…';
+    localStorage.removeItem(TOKEN_KEY);
+    return;
+  }
 
   btn.disabled = true;
   statusEl.textContent = 'Отправка…';
