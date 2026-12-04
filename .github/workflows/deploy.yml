@@ -36,7 +36,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-        run: python scripts/build.py
+        run: python build.py
 
       - name: Загрузить сайт как артефакт
         uses: actions/upload-pages-artifact@v3
