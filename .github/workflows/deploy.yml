@@ -1,19 +1,16 @@
 name: Собрать и опубликовать соцсеть
 
 on:
+  issues:
+    types: [opened, edited, closed, reopened, deleted]
   push:
     branches: [main]
-  issues:
-    types: [opened, edited, closed, reopened]
-  issue_comment:
-    types: [created, edited, deleted]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
   pages: write
   id-token: write
-  issues: read
 
 concurrency:
   group: pages
@@ -27,19 +24,16 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: '3.11'
 
-      - name: Установить зависимости
-        run: pip install requests markdown
-
-      - name: Собрать posts.json из Issues
+      - name: Сгенерировать posts.json
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
         run: python build.py
 
-      - name: Загрузить сайт как артефакт
-        uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
         with:
           path: .
 
@@ -50,6 +44,5 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Опубликовать на GitHub Pages
-        id: deployment
+      - id: deployment
         uses: actions/deploy-pages@v4
